@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trainer OS — Client Management Dashboard</title>
+  <meta name="description" content="Trainer OS: A premium client management dashboard for personal trainers. Track check-ins, analytics, measurements, and automate WhatsApp reports." />
+  <link rel="stylesheet" href="style.css" />
+  <!-- Chart.js via CDN — no build step needed -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<div class="app-layout" id="app">
+
+  <!-- ── SIDEBAR ──────────────────────────────────────────────────────── -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo">
+        <div class="logo-icon">🏋️</div>
+        <div>
+          <div class="logo-text">Trainer OS</div>
+          <div class="logo-sub">Client Management</div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Dashboard</div>
+      <div class="nav-item active" data-page="overview" id="nav-overview">
+        <span class="nav-icon">📊</span> Overview
+      </div>
+      <div class="nav-item" data-page="clients" id="nav-clients">
+        <span class="nav-icon">👥</span> Clients
+      </div>
+      <div class="nav-item" data-page="checkins" id="nav-checkins">
+        <span class="nav-icon">✅</span> Today's Check-Ins
+      </div>
+
+      <div class="nav-section-label">Analytics</div>
+      <div class="nav-item" data-page="analytics" id="nav-analytics">
+        <span class="nav-icon">📈</span> Client Analytics
+      </div>
+
+      <div class="nav-section-label">Automation</div>
+      <div class="nav-item" data-page="automations" id="nav-automations">
+        <span class="nav-icon">⚡</span> WhatsApp Triggers
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="status-indicator">
+        <div class="status-dot"></div>
+        <span id="statusText">Connecting…</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── MAIN ─────────────────────────────────────────────────────────── -->
+  <div class="main-content">
+
+    <!-- Top Bar -->
+    <div class="topbar">
+      <div class="flex items-center gap-3">
+        <button class="hamburger" id="hamburger" aria-label="Toggle menu">☰</button>
+        <div>
+          <div class="topbar-title" id="topbarTitle">Overview</div>
+          <div class="topbar-meta" id="topbarDate">Loading…</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-ghost btn-sm" id="apiKeyBtn">🔑 API Key</button>
+        <button id="refreshBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 .49-4"></path>
+          </svg>
+          Refresh
+        </button>
+      </div>
+    </div>
+
+    <!-- ── PAGE: OVERVIEW ───────────────────────────────────────────── -->
+    <section class="page active" id="page-overview">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon indigo">👥</div>
+          <div class="stat-label">Active Clients</div>
+          <div class="stat-value count-up" id="stat-total">—</div>
+          <div class="stat-sub">registered & active</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">✅</div>
+          <div class="stat-label">Checked In Today</div>
+          <div class="stat-value count-up" id="stat-checkin">—</div>
+          <div class="stat-sub" id="stat-checkin-sub">of — total</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon amber">🏆</div>
+          <div class="stat-label">Full Completion</div>
+          <div class="stat-value count-up" id="stat-both">—</div>
+          <div class="stat-sub">workout + diet done</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon violet">📊</div>
+          <div class="stat-label">Avg Consistency</div>
+          <div class="stat-value count-up" id="stat-avg"><span id="stat-avg-num">—</span><span style="font-size:18px;font-weight:500">%</span></div>
+          <div class="stat-sub">monthly average</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon sky">🔥</div>
+          <div class="stat-label">Best Active Streak</div>
+          <div class="stat-value count-up" id="stat-streak">—</div>
+          <div class="stat-sub">days in a row</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon rose">🚨</div>
+          <div class="stat-label">High Risk</div>
+          <div class="stat-value count-up" id="stat-risk">—</div>
+          <div class="stat-sub">clients need attention</div>
+        </div>
+      </div>
+
+      <!-- Risk Alert Banner -->
+      <div class="risk-banner hidden" id="riskBanner">
+        <div class="risk-banner-icon">🚨</div>
+        <div>
+          <strong>High Risk Clients Detected</strong> — <span id="riskBannerText"></span>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Consider sending a WhatsApp check-in or triggering risk alerts below.</div>
+        </div>
+        <button class="btn btn-danger btn-sm ml-auto" onclick="navigate('automations')">Send Alerts</button>
+      </div>
+
+      <!-- Today's Overview Table -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="section-title">Today's Client Status</div>
+            <div class="section-sub text-sm text-secondary" id="overviewDate">—</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="overviewTable">
+            <thead>
+              <tr>
+                <th>Client</th>
+                <th>Check-In</th>
+                <th>Workout</th>
+                <th>Diet</th>
+                <th>Water</th>
+                <th>Cardio</th>
+                <th>Streak</th>
+                <th>Risk</th>
+              </tr>
+            </thead>
+            <tbody id="overviewBody">
+              <tr><td colspan="8"><div class="loading-overlay"><div class="spinner"></div> Loading…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PAGE: CLIENTS ────────────────────────────────────────────── -->
+    <section class="page" id="page-clients">
+      <div class="section-header">
+        <div>
+          <div class="section-title">All Clients</div>
+          <div class="section-sub text-secondary text-sm" id="clientsCount">Loading…</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="search-bar">
+            <span style="color:var(--text-muted)">🔍</span>
+            <input type="text" id="clientSearch" placeholder="Search name or phone…" />
+          </div>
+          <select class="form-input" id="clientFilter" style="max-width:130px;padding:8px 12px;font-size:13px;">
+            <option value="all">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+          <button class="btn btn-primary" id="addClientBtn">+ Add Client</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table id="clientsTable">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Goal</th>
+                <th>Join Date</th>
+                <th>Weight</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="clientsBody">
+              <tr><td colspan="7"><div class="loading-overlay"><div class="spinner"></div> Loading…</div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PAGE: CHECK-INS ──────────────────────────────────────────── -->
+    <section class="page" id="page-checkins">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Today's Check-Ins</div>
+          <div class="section-sub text-secondary text-sm" id="checkinSummary">Loading…</div>
+        </div>
+        <button class="btn btn-ghost" id="checkinRefresh">↻ Refresh</button>
+      </div>
+
+      <div class="clients-grid" id="checkinGrid">
+        <div class="loading-overlay" style="grid-column:1/-1"><div class="spinner"></div> Loading…</div>
+      </div>
+    </section>
+
+    <!-- ── PAGE: ANALYTICS ──────────────────────────────────────────── -->
+    <section class="page" id="page-analytics">
+      <div class="section-header">
+        <div class="analytics-selector">
+          <div class="section-title">Client Analytics</div>
+          <select class="form-input" id="analyticsSelect" style="max-width:220px;">
+            <option value="">— Select a client —</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="analyticsContent">
+        <div class="empty-state">
+          <div class="empty-icon">📈</div>
+          <div class="empty-title">Select a client above</div>
+          <div class="empty-desc">Choose a client to view their analytics, charts, and coaching insights.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── PAGE: AUTOMATIONS ────────────────────────────────────────── -->
+    <section class="page" id="page-automations">
+      <div class="section-header">
+        <div>
+          <div class="section-title">WhatsApp Automations</div>
+          <div class="section-sub text-secondary text-sm">Manually trigger any scheduled automation. All triggers also run automatically on their cron schedule.</div>
+        </div>
+      </div>
+
+      <div class="automation-grid" id="automationGrid">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+  </div><!-- /main-content -->
+</div><!-- /app -->
+
+<!-- ── TOAST CONTAINER ───────────────────────────────────────────────────── -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ── MODAL: Add / Edit Client ─────────────────────────────────────────── -->
+<div class="modal-backdrop hidden" id="clientModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="clientModalTitle">
+    <div class="modal-header">
+      <div class="modal-title" id="clientModalTitle">Add New Client</div>
+      <button class="modal-close" id="clientModalClose">✕</button>
+    </div>
+    <div class="modal-body" id="clientModalBody">
+      <div class="form-group">
+        <label class="form-label" for="inputName">Full Name *</label>
+        <input class="form-input" type="text" id="inputName" placeholder="e.g. Aditya Sharma" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="inputPhone">Phone Number *</label>
+        <input class="form-input" type="tel" id="inputPhone" placeholder="+91 98765 43210" id="inputPhone" />
+        <div class="text-xs text-muted" style="margin-top:4px;">Include country code. This is used for WhatsApp.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="inputGoal">Fitness Goal</label>
+        <select class="form-input" id="inputGoal">
+          <option value="General Fitness">General Fitness</option>
+          <option value="Weight Loss">Weight Loss</option>
+          <option value="Muscle Gain">Muscle Gain</option>
+          <option value="Endurance">Endurance</option>
+          <option value="Body Recomposition">Body Recomposition</option>
+          <option value="Athletic Performance">Athletic Performance</option>
+          <option value="Flexibility & Mobility">Flexibility & Mobility</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="inputWeight">Current Weight (kg)</label>
+          <input class="form-input" type="number" id="inputWeight" placeholder="70.5" step="0.1" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="inputHeight">Height (cm)</label>
+          <input class="form-input" type="number" id="inputHeight" placeholder="175" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="inputTargetWeight">Target Weight (kg)</label>
+        <input class="form-input" type="number" id="inputTargetWeight" placeholder="65" step="0.1" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="clientModalCancel">Cancel</button>
+      <button class="btn btn-primary" id="clientModalSave">Add Client</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: Manual Check-In ───────────────────────────────────────────── -->
+<div class="modal-backdrop hidden" id="checkinModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="checkinModalTitle">
+    <div class="modal-header">
+      <div class="modal-title" id="checkinModalTitle">Log Manual Check-In</div>
+      <button class="modal-close" id="checkinModalClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="text-secondary text-sm" id="checkinModalName" style="margin-bottom:4px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;" id="checkinToggles">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="ci-workout" style="width:16px;height:16px;accent-color:var(--accent);" />
+          <span>💪 Workout completed</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="ci-diet" style="width:16px;height:16px;accent-color:var(--accent);" />
+          <span>🥗 Diet followed</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="ci-water" style="width:16px;height:16px;accent-color:var(--accent);" />
+          <span>💧 Water goal hit</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="ci-cardio" style="width:16px;height:16px;accent-color:var(--accent);" />
+          <span>🏃 Cardio / steps done</span>
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="checkinModalCancel">Cancel</button>
+      <button class="btn btn-primary" id="checkinModalSave">Save Check-In</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: Log Measurement ───────────────────────────────────────────── -->
+<div class="modal-backdrop hidden" id="measurementModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="measurementModalTitle">
+    <div class="modal-header">
+      <div class="modal-title" id="measurementModalTitle">Log Measurement</div>
+      <button class="modal-close" id="measurementModalClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="m-weight">Weight (kg)</label>
+          <input class="form-input" type="number" id="m-weight" step="0.1" placeholder="70.5" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-bmi">BMI</label>
+          <input class="form-input" type="number" id="m-bmi" step="0.1" placeholder="22.5" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-bodyFat">Body Fat %</label>
+          <input class="form-input" type="number" id="m-bodyFat" step="0.1" placeholder="18" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-chest">Chest (cm)</label>
+          <input class="form-input" type="number" id="m-chest" step="0.1" placeholder="95" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-waist">Waist (cm)</label>
+          <input class="form-input" type="number" id="m-waist" step="0.1" placeholder="80" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-arms">Arms (cm)</label>
+          <input class="form-input" type="number" id="m-arms" step="0.1" placeholder="35" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-shoulders">Shoulders (cm)</label>
+          <input class="form-input" type="number" id="m-shoulders" step="0.1" placeholder="110" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-thighs">Thighs (cm)</label>
+          <input class="form-input" type="number" id="m-thighs" step="0.1" placeholder="55" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="m-hips">Hips (cm)</label>
+          <input class="form-input" type="number" id="m-hips" step="0.1" placeholder="90" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="m-notes">Notes</label>
+        <input class="form-input" type="text" id="m-notes" placeholder="Any observations…" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="measurementModalCancel">Cancel</button>
+      <button class="btn btn-primary" id="measurementModalSave">Save Measurement</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: API Key ────────────────────────────────────────────────────── -->
+<div class="modal-backdrop hidden" id="apiKeyModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="apiKeyModalTitle">
+    <div class="modal-header">
+      <div class="modal-title" id="apiKeyModalTitle">🔑 Dashboard API Key</div>
+      <button class="modal-close" id="apiKeyModalClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="text-secondary text-sm" style="line-height:1.6;">
+        If your server has <code style="background:rgba(255,255,255,0.08);padding:2px 6px;border-radius:4px;">DASHBOARD_API_KEY</code> set, enter it here to enable write operations (add/edit clients, log check-ins, trigger automations).
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="apiKeyInput">API Key</label>
+        <input class="form-input" type="password" id="apiKeyInput" placeholder="Leave blank if no key is set" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" id="apiKeyCancel">Cancel</button>
+      <button class="btn btn-primary" id="apiKeySave">Save Key</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
